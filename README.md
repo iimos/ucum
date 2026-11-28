@@ -3,6 +3,8 @@
 [UCUM](https://ucum.org/ucum) (Unified Code for Units of Measure) is a code system intended to cover all units of measures.
 It provides a formalism to express units in an unambiguous way suitable for electronic communication.
 
+> **Try it online:** [UCUM Convertor](https://iimos.github.io/ucum-conv).
+
 Features
 --------
 - **Comprehensive Support**: Handles conversions for `shopspring/decimal.Decimal`, `cockroachdb/apd.Decimal`, `big.Rat`, `big.Int`, and `float64`. It is also easy to extend for new numeric types (contributions welcome).
