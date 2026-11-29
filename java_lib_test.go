@@ -48,7 +48,8 @@ var functionalTestsSnapshot []byte
 // from the reference implementation. A case is skipped only when it actually
 // fails, so fixing the parser makes it pass without touching this list.
 var knownValidationDeviations = map[string]string{
-	"1-108": "a signed exponent is allowed after a bare number, so 10+3 is read as 10^3 (see TestParse case \"2+10\")",
+	// 10+3/ul
+	"1-108": "the parser follows UCUM 2.2 §8.1 and §9, where an integer number stands in for a simple unit symbol and therefore takes a signed exponent, so \"10+3\" is 10^3 (the spec's own example: \"Thus, 2+10 means 2^10 = 1024\"); the Java implementation reads an exponent only after a unit symbol and rejects the case",
 }
 
 // outcomeNumberRe matches the shape of every outcome in the suite: a plain

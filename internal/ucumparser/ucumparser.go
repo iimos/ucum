@@ -149,7 +149,13 @@ func (p *parser) readAnnotatable(exponent int) {
 		}
 		coef.Set(atom.Magnitude)
 	} else {
-		// exponent without unit is just a number
+		// UCUM 2.2 §8.1 (https://ucum.org/ucum#para-8) lets an integer number
+		// appear in place of a simple unit symbol, and §9
+		// (https://ucum.org/ucum#para-9) lets a simple unit carry an exponent,
+		// so "2+10" means 2^10. The signed form exists precisely to delimit
+		// the exponent from the number: "The plus sign on positive exponents
+		// can be used to delimit exponents from integer numbers used as simple
+		// units. Thus, 2+10 means 2^10 = 1024."
 		if num, ok := p.readDigits(1); ok {
 			multiplierOk = true
 			coef = new(big.Rat).SetFrac64(int64(num), 1)
