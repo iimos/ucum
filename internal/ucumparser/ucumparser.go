@@ -156,12 +156,18 @@ func (p *parser) readAnnotatable(exponent int) {
 		// the exponent from the number: "The plus sign on positive exponents
 		// can be used to delimit exponents from integer numbers used as simple
 		// units. Thus, 2+10 means 2^10 = 1024."
+		//
+		// An exponent is only read after a base, i.e. after a positive integer
+		// number used in place of a simple unit (§8■1). Without this, a signed
+		// integer followed by an annotation ("-5{abc}") was accepted as a unit,
+		// with the exponent attached to the bare annotation where it has no
+		// meaning.
 		if num, ok := p.readDigits(1); ok {
 			multiplierOk = true
 			coef = new(big.Rat).SetFrac64(int64(num), 1)
-		}
-		if exp, ok := p.tryReadExponent(); ok {
-			exponent *= exp
+			if exp, ok := p.tryReadExponent(); ok {
+				exponent *= exp
+			}
 		}
 	}
 
@@ -271,12 +277,15 @@ func (p *parser) skipSquareBrackets() {
 }
 
 func (p *parser) tryReadExponent() (exp int, ok bool) {
+	start := p.head
 	b := p.readByte()
+
+	sign := 0
 	switch b {
 	case '+':
-		return p.readDigits(1)
+		sign = 1
 	case '-':
-		return p.readDigits(-1)
+		sign = -1
 	case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
 		p.unreadByte(b)
 		return p.readDigits(1)
@@ -284,6 +293,16 @@ func (p *parser) tryReadExponent() (exp int, ok bool) {
 		p.unreadByte(b)
 		return 0, false
 	}
+
+	exp, ok = p.readDigits(sign)
+	if !ok && p.error == nil {
+		// A sign without digits is not an exponent: §9■1 requires
+		// <sign><digits> | <digits>, so "5-" and "m-" must not be read as "5"
+		// and "m". Rewind past the sign so that the term parser reports it as
+		// an unexpected symbol instead of silently dropping it.
+		p.head = start
+	}
+	return exp, ok
 }
 
 func (p *parser) reportError(position int, msg string, args ...any) {

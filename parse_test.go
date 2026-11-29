@@ -77,6 +77,10 @@ func TestParse(t *testing.T) {
 
 func TestParseErrors(t *testing.T) {
 	// some test cases are taken from https://github.com/dalito/ucumvert/blob/0beec522041d086f4ed5e1eb0259b0e183ad7a73/tests/test_parser.py#L48-L62
+	//
+	// An exponent is only read after a base, and §9■1 requires
+	// <sign><digits> | <digits>: neither "an exponent with no base"
+	// ("-5{abc}") nor "a sign with no digits" ("5-") is a unit.
 	tests := map[string]string{
 		// input -> error
 		"":                                 `ucum: empty unit`,
@@ -94,6 +98,11 @@ func TestParseErrors(t *testing.T) {
 		"m(s)":                             `ucum: unexpected symbol "(" at position 1`,
 		"{annotation at wrong position}kg": `ucum: unexpected symbol "k" at position 30`, // missing operator
 		"{annotation}2":                    `ucum: unexpected symbol "2" at position 12`, // exponent after annotation
+		"-5{abc}":                          `ucum: unexpected symbol "-" at position 0`,
+		"5-":                               `ucum: unexpected symbol "-" at position 1`,
+		"5+":                               `ucum: unexpected symbol "+" at position 1`,
+		"m-":                               `ucum: unexpected symbol "-" at position 1`,
+		"m-{a}":                            `ucum: unexpected symbol "-" at position 1`,
 		"m/":                               `ucum: unexpected end`,
 		"m.":                               `ucum: unexpected end`,
 		"(m":                               `ucum: unexpected end, missing ")"`,

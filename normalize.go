@@ -22,8 +22,8 @@ func normalize(unit types.Unit) types.Unit {
 	}
 	for key, exponent := range unit.Components {
 		if key.AtomCode == "" {
-			k := types.ComponentKey{AtomCode: "1"}
-			ret.Components[k] += exponent
+			// A bare annotation is semantically the unity (UCUM §6■4), so it
+			// contributes neither a component nor a coefficient.
 			continue
 		}
 

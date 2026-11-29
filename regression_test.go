@@ -144,6 +144,110 @@ func TestDimensionlessConversionToUnity(t *testing.T) {
 	}
 }
 
+// TestAnnotationIsUnity checks through the public API that a term that consists
+// only of annotations is the unit 1 (UCUM §6■4: "An annotation without a leading
+// symbol implies the default unit 1").
+//
+// Concretely: it must convert to and from any other spelling of the unity with
+// the ratio implied by its coefficient, and it must stay incommensurable with
+// every unit that has a dimension. A previous implementation kept the bare
+// annotation as a component named "1", so "{}" was rejected as incommensurable
+// with "1" while it still normalized to the canonical string "1" (see
+// normalize_test.go), which made the bug hard to spot from the outside.
+func TestAnnotationIsUnity(t *testing.T) {
+	// Conversions that must succeed.
+	commensurable := []struct {
+		from, to string
+		value    *big.Rat
+		want     *big.Rat
+	}{
+		{from: "{}", to: "1", value: big.NewRat(5, 1), want: big.NewRat(5, 1)},
+		{from: "{annot}", to: "1", value: big.NewRat(5, 1), want: big.NewRat(5, 1)},
+		{from: "{}", to: "{annot}", value: big.NewRat(5, 1), want: big.NewRat(5, 1)},
+		{from: "{a}/{b}", to: "1", value: big.NewRat(5, 1), want: big.NewRat(5, 1)},
+		{from: "1", to: "{RBC}", value: big.NewRat(5, 1), want: big.NewRat(5, 1)},
+		// A factor written outside the braces is not an annotation and stays.
+		{from: "3.{}", to: "1", value: big.NewRat(1, 1), want: big.NewRat(3, 1)},
+		{from: "10*{abc}", to: "1", value: big.NewRat(1, 1), want: big.NewRat(10, 1)},
+		{from: "1", to: "3.{}", value: big.NewRat(5, 1), want: big.NewRat(5, 3)},
+		// An annotation on a unit atom does not change the atom.
+		{from: "m{a}", to: "m", value: big.NewRat(5, 1), want: big.NewRat(5, 1)},
+		// A special unit scaled by an annotation is the same special unit
+		// (§22■5 allows multiplication by a dimensionless unit).
+		{from: "{x}.Cel", to: "Cel", value: big.NewRat(5, 1), want: big.NewRat(5, 1)},
+		{from: "Cel{x}", to: "Cel", value: big.NewRat(5, 1), want: big.NewRat(5, 1)},
+		// Arbitrary units keep their own rules: the annotation is not an atom.
+		{from: "[iU]{x}", to: "[iU]", value: big.NewRat(5, 1), want: big.NewRat(5, 1)},
+	}
+
+	for _, tt := range commensurable {
+		t.Run(tt.from+" -> "+tt.to, func(t *testing.T) {
+			mustNotPanic(t, func() {
+				got, err := ConvBigRat(new(big.Rat).Set(tt.value), tt.from, tt.to)
+				if err != nil {
+					t.Fatalf("ConvBigRat(%s, %q, %q) error = %v", tt.value, tt.from, tt.to, err)
+				}
+				if got.Cmp(tt.want) != 0 {
+					t.Errorf("ConvBigRat(%s, %q, %q) = %s, want %s",
+						tt.value, tt.from, tt.to, got, tt.want)
+				}
+			})
+		})
+	}
+
+	// An annotation adds no dimension, so these must fail for that reason. The
+	// units are parsed first, so a parse error cannot be mistaken for an
+	// incommensurability result.
+	incommensurable := [][2]string{
+		{"{}", "m"},
+		{"{a}/{b}", "1/s"},
+		{"m{a}", "s"},
+	}
+
+	for _, tt := range incommensurable {
+		t.Run(tt[0]+" !-> "+tt[1], func(t *testing.T) {
+			from, err := Parse([]byte(tt[0]))
+			if err != nil {
+				t.Fatalf("Parse(%q) error = %v", tt[0], err)
+			}
+			to, err := Parse([]byte(tt[1]))
+			if err != nil {
+				t.Fatalf("Parse(%q) error = %v", tt[1], err)
+			}
+			mustNotPanic(t, func() {
+				if _, err := NewPairConverter(from, to); err == nil {
+					t.Errorf("NewPairConverter(%q, %q) succeeded, want an error: an annotation does not add a dimension",
+						tt[0], tt[1])
+				}
+			})
+		})
+	}
+}
+
+// TestAnnotationIsUnityBigInt checks the same invariant through ConvBigInt,
+// where a non-integer ratio must be reported as inexact instead of being
+// silently truncated as exact.
+func TestAnnotationIsUnityBigInt(t *testing.T) {
+	got, exact, err := ConvBigInt(big.NewInt(5), "1", "3.{}")
+	if err != nil {
+		t.Fatalf(`ConvBigInt(5, "1", "3.{}") error = %v`, err)
+	}
+	if got.Cmp(big.NewInt(1)) != 0 {
+		t.Errorf(`ConvBigInt(5, "1", "3.{}") = %s, want 1`, got)
+	}
+	if exact {
+		t.Errorf(`ConvBigInt(5, "1", "3.{}") reported exact = true, want false (5/3 is not an integer)`)
+	}
+
+	got, exact, err = ConvBigInt(big.NewInt(6), "1", "3.{}")
+	if err != nil {
+		t.Fatalf(`ConvBigInt(6, "1", "3.{}") error = %v`, err)
+	}
+	if got.Cmp(big.NewInt(2)) != 0 || !exact {
+		t.Errorf(`ConvBigInt(6, "1", "3.{}") = %s, exact = %v, want 2, true`, got, exact)
+	}
+}
+
 // TestSpecialUnitDomainErrors checks that logarithmic and fractional special
 // units reject values outside their domain with an error instead of panicking.
 //
