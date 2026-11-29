@@ -138,6 +138,12 @@ func TestParseErrors(t *testing.T) {
 		// Non-ASCII text is not a valid unit atom or square-bracket suffix.
 		"m°C":   `ucum: unknown unit "m°C" at position 0`,
 		"m[°C]": `ucum: unknown unit "m[°C]" at position 0`,
+		// UCUM 2.2 §6.5 (https://ucum.org/ucum#para-6) forbids nested curly braces.
+		"{a{b}":       `ucum: nested curly braces are not allowed at position 2`,
+		"{a{b}c}":     `ucum: nested curly braces are not allowed at position 2`,
+		"m{a{b}c}":    `ucum: nested curly braces are not allowed at position 3`,
+		"m{{}}":       `ucum: nested curly braces are not allowed at position 2`,
+		"{a}.m{b{x}}": `ucum: nested curly braces are not allowed at position 7`,
 	}
 
 	for input, wantErr := range tests {

@@ -336,6 +336,14 @@ func (p *parser) readAnnotation() []byte {
 		case b == 0: // EOF
 			p.reportError(p.head, "unterminated annotation, \"}\" expected")
 			return nil
+		// UCUM 2.2 §6 (https://ucum.org/ucum#para-6) clause 5: curly braces must
+		// not be nested. An annotation always ends at the first closing brace,
+		// so a brace inside it would otherwise be silently absorbed into the
+		// annotation text (and a second closing brace would produce a confusing
+		// syntax error).
+		case b == '{':
+			p.reportError(p.head-1, "nested curly braces are not allowed")
+			return nil
 		// UCUM 2.2 §3 (https://ucum.org/ucum#para-3) requires expressions to be
 		// built from 7-bit US-ASCII exclusively, and §6
 		// (https://ucum.org/ucum#para-6) allows characters 33-126 inside a pair
