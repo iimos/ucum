@@ -1,6 +1,7 @@
 package ucumparser
 
 import (
+	"bytes"
 	"fmt"
 	"math/big"
 	"strconv"
@@ -23,11 +24,18 @@ func Parse(unit []byte) (types.Unit, error) {
 	if len(unit) == 0 {
 		return types.Unit{}, fmt.Errorf("ucum: empty unit")
 	}
+	// readByte uses a zero byte as its end-of-input marker, so a literal NUL
+	// would end the parse early and silently drop everything after it. NUL is
+	// not part of the UCUM character set either, so reject it up front.
+	if i := bytes.IndexByte(unit, 0); i >= 0 {
+		return types.Unit{}, fmt.Errorf("ucum: NUL byte at position %d", i)
+	}
 	// Unit strings are stored verbatim and exposed via String and MarshalJSON,
 	// so they have to be valid UTF-8: JSON cannot represent arbitrary bytes and
 	// invalid sequences would silently turn into U+FFFD on the way through.
-	// Only annotations may contain non-ASCII characters, but validating the
-	// whole input is cheap and keeps the guarantee trivially obvious.
+	// Every character of a valid expression is ASCII anyway (see readAnnotation
+	// and readAtom), but validating the whole input is cheap and keeps the
+	// guarantee trivially obvious.
 	if !utf8.Valid(unit) {
 		return types.Unit{}, fmt.Errorf("ucum: invalid UTF-8 in unit")
 	}
@@ -152,6 +160,9 @@ func (p *parser) readAnnotatable(exponent int) {
 	}
 
 	annotation := p.readAnnotation()
+	if p.error != nil {
+		return
+	}
 
 	// if nothing meaningful was found it's an error
 	if !multiplierOk && !atomOk && len(annotation) == 0 {
@@ -319,11 +330,22 @@ func (p *parser) readAnnotation() []byte {
 	}
 
 	for {
-		switch p.readByte() {
-		case '}':
+		switch b := p.readByte(); {
+		case b == '}':
 			return p.buf[from:p.head]
-		case 0: // EOF
+		case b == 0: // EOF
 			p.reportError(p.head, "unterminated annotation, \"}\" expected")
+			return nil
+		// UCUM 2.2 §3 (https://ucum.org/ucum#para-3) requires expressions to be
+		// built from 7-bit US-ASCII exclusively, and §6
+		// (https://ucum.org/ucum#para-6) allows characters 33-126 inside a pair
+		// of curly braces. Annotations are free text, so a plain space (32) is
+		// accepted too, which is what the reference implementation does; control
+		// characters and non-ASCII text are rejected.
+		case b < ' ' || b > '~':
+			pos := p.head - 1
+			r, _ := utf8.DecodeRune(p.buf[pos:])
+			p.reportError(pos, "invalid character %q in annotation, only printable ASCII is allowed", r)
 			return nil
 		}
 	}

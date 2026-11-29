@@ -28,7 +28,12 @@ func FuzzParse(f *testing.F) {
 		`m{ann"ot}`,
 		`m{a\b}`,
 		"m{a\tb}",
-		// invalid UTF-8 must be rejected, not silently replaced with U+FFFD
+		"m{a\rb}",
+		"m{錠}",
+		"m{°C}",
+		"m[°C]",
+		"m{\x00}",
+		"m2\x00\x00kg",
 		"{\xff}",
 		"m{\xf4}",
 		"m\xc3",
@@ -40,6 +45,16 @@ func FuzzParse(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, input []byte) {
 		unit, err := Parse(input)
+
+		if err == nil {
+			// UCUM 2.2 §3 allows only 7-bit US-ASCII in expressions, so an
+			// accepted unit must be printable ASCII (0x20-0x7E) throughout.
+			for i, b := range input {
+				if b < ' ' || b > '~' {
+					t.Fatalf("Parse accepted non-printable-ASCII byte %#x at position %d in %q", b, i, input)
+				}
+			}
+		}
 
 		if err == nil {
 			// If parsing succeeded, the String() representation should be parseable again

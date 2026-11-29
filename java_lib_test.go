@@ -48,8 +48,7 @@ var functionalTestsSnapshot []byte
 // from the reference implementation. A case is skipped only when it actually
 // fails, so fixing the parser makes it pass without touching this list.
 var knownValidationDeviations = map[string]string{
-	"1-108":  "a signed exponent is allowed after a bare number, so 10+3 is read as 10^3 (see TestParse case \"2+10\")",
-	"1-115a": "annotations accept any valid UTF-8, non-ASCII characters included",
+	"1-108": "a signed exponent is allowed after a bare number, so 10+3 is read as 10^3 (see TestParse case \"2+10\")",
 }
 
 // outcomeNumberRe matches the shape of every outcome in the suite: a plain

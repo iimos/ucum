@@ -39,6 +39,11 @@ func TestParse(t *testing.T) {
 		"/(/m)":                 "m",
 		"m3{annot1}/m2{annot2}": "m³{annot1}⋅m⁻²{annot2}", // different annotations are not mixed together
 		"m3{annot1}/m2{annot1}": "m{annot1}",
+		"m2{a}":                 "m²{a}", // annotation after an exponent
+		"(m{a})":                "m{a}",  // annotation inside parentheses
+		"m{!}":                  "m{!}",  // first printable non-space character
+		"m{~}":                  "m{~}",  // last printable ASCII character
+		"m{ }":                  "m{ }",  // space is accepted for reference-implementation parity
 		"u[IU]":                 "1/1000000⋅[IU]",
 		"mg":                    "1/1000⋅g",
 		"TiBy":                  "1099511627776⋅By",
@@ -115,6 +120,24 @@ func TestParseErrors(t *testing.T) {
 		"{\xff}":  `ucum: invalid UTF-8 in unit`, // invalid byte
 		"m{\xf4}": `ucum: invalid UTF-8 in unit`, // truncated multi-byte sequence
 		"m\xc3":   `ucum: invalid UTF-8 in unit`, // truncated multi-byte sequence
+		// UCUM 2.2 §3 (https://ucum.org/ucum#para-3) allows only 7-bit US-ASCII
+		// in expressions, so annotations cannot carry non-ASCII text either.
+		"rad2{錠}": `ucum: invalid character '錠' in annotation, only printable ASCII is allowed at position 5`,
+		"m{°C}":   `ucum: invalid character '°' in annotation, only printable ASCII is allowed at position 2`,
+		"m{a\tb}": `ucum: invalid character '\t' in annotation, only printable ASCII is allowed at position 3`,
+		"m{a\rb}": `ucum: invalid character '\r' in annotation, only printable ASCII is allowed at position 3`,
+		"m{a\nb}": `ucum: invalid character '\n' in annotation, only printable ASCII is allowed at position 3`,
+		"{\x7f}":  `ucum: invalid character '\x7f' in annotation, only printable ASCII is allowed at position 1`,
+		"m{a錠°C}": `ucum: invalid character '錠' in annotation, only printable ASCII is allowed at position 3`, // only the first one is reported
+		// A NUL byte ends the input early, so it must be rejected instead of
+		// silently truncating the expression.
+		"m{\x00}":       `ucum: NUL byte at position 2`,
+		"m{a\x00b}":     `ucum: NUL byte at position 3`,
+		"m2\x00\x00kg":  `ucum: NUL byte at position 2`,
+		"m2\x00\x00{錠}": `ucum: NUL byte at position 2`,
+		// Non-ASCII text is not a valid unit atom or square-bracket suffix.
+		"m°C":   `ucum: unknown unit "m°C" at position 0`,
+		"m[°C]": `ucum: unknown unit "m[°C]" at position 0`,
 	}
 
 	for input, wantErr := range tests {

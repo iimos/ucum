@@ -204,14 +204,13 @@ func TestSpecialUnitDomainErrors(t *testing.T) {
 // TestMarshalJSONEscaping checks that Unit.MarshalJSON produces valid JSON.
 //
 // A previous implementation wrapped String() in quotes without escaping, so
-// annotations and units containing quotes, backslashes or control characters
-// produced invalid JSON.
+// annotations and units containing quotes or backslashes produced invalid JSON.
 func TestMarshalJSONEscaping(t *testing.T) {
 	tests := []string{
 		`m{ann"ot}`,
 		`m{a\b}`,
-		"m{a\tb}",
 		`m{"}`,
+		`m{\}`,
 	}
 
 	for _, input := range tests {
@@ -245,13 +244,17 @@ func TestMarshalJSONEscaping(t *testing.T) {
 	}
 }
 
-// TestParseRejectsInvalidUTF8 checks that invalid UTF-8 is rejected instead of
+// TestParseRejectsNonASCII checks that non-ASCII text is rejected instead of
 // being silently accepted.
 //
 // Unit.Orig keeps the parsed bytes verbatim, so accepting invalid UTF-8 would
 // break the String/JSON round-trip: encoding/json replaces invalid sequences
-// with U+FFFD, so the decoded unit would differ from the original one.
-func TestParseRejectsInvalidUTF8(t *testing.T) {
+// with U+FFFD, so the decoded unit would differ from the original one. UCUM 2.2
+// goes further: §3 (https://ucum.org/ucum#para-3) allows only 7-bit US-ASCII in
+// expressions, and §6 (https://ucum.org/ucum#para-6) allows only characters
+// 33-126 inside an annotation. A plain space is accepted too, matching the
+// reference implementation, which is why "m{°C}" is rejected.
+func TestParseRejectsNonASCII(t *testing.T) {
 	inputs := []string{
 		"{\xf4}",      // lone continuation byte in an annotation
 		"m{\xff}",     // invalid byte in an annotation
@@ -267,8 +270,18 @@ func TestParseRejectsInvalidUTF8(t *testing.T) {
 		})
 	}
 
-	// Valid UTF-8 annotations must still work and round-trip through JSON.
-	for _, input := range []string{"m{°C}", "m{微}", "m{🌡}"} {
+	// Valid UTF-8 outside ASCII is not allowed in annotations, and neither are
+	// ASCII control characters such as a tab.
+	for _, input := range []string{"m{°C}", "m{微}", "m{🌡}", "m{a\tb}", "{\x7f}"} {
+		t.Run(input, func(t *testing.T) {
+			if _, err := Parse([]byte(input)); err == nil {
+				t.Errorf("Parse(%q) = nil error, want error", input)
+			}
+		})
+	}
+
+	// Printable ASCII annotations must still work and round-trip through JSON.
+	for _, input := range []string{"m{degC}", "m{rbc}", "m{/*-+%}", "m{a_b}"} {
 		t.Run(input, func(t *testing.T) {
 			unit := MustParse([]byte(input))
 			data, err := json.Marshal(&unit)
